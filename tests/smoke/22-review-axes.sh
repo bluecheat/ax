@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/smoke/22-review-axes.sh — §80 tasks-plan --lint · §81 rules-audit-scope --from-tasks · §82 리뷰 파일의 model 줄 · §83 리뷰 축 배선
+# tests/smoke/22-review-axes.sh — §80 tasks-plan --lint · §81 rules-audit-scope --from-tasks · §82 리뷰 파일의 model 줄 · §83 리뷰 축 배선 · §86 extra_rule_files
 # smoke 조각이에요. 혼자 돌려도 돼요: bash tests/smoke/22-review-axes.sh — 전체는 bash tests/smoke.sh
 # shellcheck source=../lib/harness.sh
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/harness.sh"
@@ -91,5 +91,36 @@ SI="$REPO/skills/spec-implement/SKILL.md"; PR="$REPO/skills/spec-implement/refer
   && grep -q '선례 파일 경로' "$REPO/skills/spec-tasks/SKILL.md" && grep -q 'tasks-plan.sh --lint' "$REPO/skills/spec-tasks/SKILL.md"; } \
     && pass "evaluator Phase 모드 · 룰·선례 · 거부 경로, architect §2.3 점검, spec 템플릿 원칙·동인·대안 ≥2, spec-validate 브리프 · 보고 구분, spec-tasks 선례 경로" \
     || fail "리뷰 축 배선 누락"
+# 요청 밖 항목을 거르는 축 — 포함 항목 출처, 기존과 같음 기본값, evaluator 만 보는 "빼도 되는 것", 룰 대조의 추가 규칙 파일
+{ grep -q '(요청: "<사용자 원래 말 인용>")' "$T" && grep -q '(제안: 사용자 확인 필요)' "$T" \
+  && [ "$(grep -c '`기존과 같음, 새 장치 없음`' "$T")" -ge 2 ] && grep -q '운영 영향\*\*: <기존과 같음, 새 장치 없음' "$T" \
+  && grep -q '### 빼도 되는 것 (비차단)' "$E" && grep -q '빼도 되는 것' "$A" && grep -q '빼도 되는 것.* 은 evaluator 만 봐요' "$SV" \
+  && grep -q 'unsourced_includes' "$SV" && grep -q 'extra_rule_files' "$REPO/agents/rules-auditor.md" \
+  && grep -q '^extra_rule_files: \[\]$' "$REPO/templates/default/.ax/config.yml"; } \
+    && pass "요청 밖 항목 축 — spec 포함 출처 표기, 사전 부검과 운영 영향의 기존과 같음 기본값, evaluator 빼도 되는 것(architect 제외), extra_rule_files 배선" \
+    || fail "요청 밖 항목 축 배선 누락"
+
+# ───────────────────────────────────────────────────────────
+section "86. rules-audit-scope extra_rule_files — 사용자 전역 규칙 파일을 상시 룰에 더하고, 없는 경로는 경고만"
+# ───────────────────────────────────────────────────────────
+if fx_install EX; then
+    SD="$EX/.ax/docs/spec/2026-12-08-9a1b-ex"; mkdir -p "$SD"; printf '# x\n' > "$SD/spec.md"
+    EXH=$(mktemp -d); EXA=$(mktemp -d)
+    printf '# 전역 규칙\n- 요청하지 않은 안전장치를 넣지 않아요\n' > "$EXH/CLAUDE.md"; printf '# 팀 규칙\n' > "$EXA/team.md"
+    ex() { (cd "$EX" && HOME="$EXH" GOAX_PROJECT_DIR="$EX" bash .ax/scripts/bash/rules-audit-scope.sh --spec 9a1b --files src/a.kt --json 2>/dev/null); }
+    E0=$(ex)
+    awk -v a="$EXA/team.md" '/^extra_rule_files:/ { print "extra_rule_files:"; print "  - ~/CLAUDE.md"; print "  - \"" a "\""; print "  - ~/missing.md"; next } { print }' \
+        "$EX/.ax/config.yml" > "$EX/.ax/config.yml.n" && mv "$EX/.ax/config.yml.n" "$EX/.ax/config.yml"
+    E1=$(ex); E1_RC=$?
+    printf '%s\n' "$E0" | jq -e '.status == "ok" and .result.always == ["AGENTS.md"] and .result.extra_rule_files == [] and .warnings == []' >/dev/null \
+        && [ "$E1_RC" -eq 0 ] \
+        && printf '%s\n' "$E1" | jq -e --arg h "$EXH/CLAUDE.md" --arg a "$EXA/team.md" '.status == "ok"
+            and .result.extra_rule_files == [$h, $a] and .result.always == ["AGENTS.md", $h, $a]
+            and (.result.rule_files | index($h)) != null and (.result.rule_files | index($a)) != null
+            and (.warnings | length) == 1 and (.warnings[0] | test("~/missing.md") and test("없어요"))' >/dev/null \
+        && pass "rules-audit-scope — 기본 빈 목록은 그대로, ~ 와 절대 경로 파일은 always 와 rule_files 에, 없는 경로는 warnings 만 (exit 0)" \
+        || fail "rules-audit-scope extra_rule_files: e0=$(printf '%s' "$E0" | jq -c '[.result.always, .warnings]') rc=$E1_RC e1=$(printf '%s' "$E1" | jq -c '[.status, .result.always, .result.extra_rule_files, .warnings]')"
+    rm -rf "$EXH" "$EXA"
+fi
 
 smoke_done

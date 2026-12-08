@@ -402,7 +402,7 @@ evaluator 가 파일을 직접 써요. 코디네이터는 결과를 받아 적�
 
 ```bash
 SCOPE=$(bash .ax/scripts/bash/rules-audit-scope.sh --spec "$SPEC" --json)   # 변경 파일마다 걸린 룰 · 상시 룰 · 새 파일
-printf '%s\n' "$SCOPE" | jq -r '.next_step'
+printf '%s\n' "$SCOPE" | jq -r '.next_step, .warnings[]?'   # warnings — config.yml extra_rule_files 중 없는 경로
 ```
 
 `Agent` 도구로 `goax:rules-auditor` 를 띄워요 (vendor 설치면 `rules-auditor`) — evaluator 와 **한 메시지에 같이**, 서로의

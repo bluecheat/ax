@@ -18,13 +18,16 @@
 #   `.ax/**` 는 빼요 (하네스 자신의 상태·문서예요 — 룰 파일의 ❌ 예시가 룰에 걸려요).
 # 파일마다 걸린 룰 — 편집 훅과 **같은 매칭 함수**예요 (goax_rules_matching · goax_module_rules_matching).
 #   훅과 다르게 매칭하면 "편집 때 안내한 룰" 과 "완료 때 대조한 룰" 이 갈라져요.
-# 상시 룰 — Constitution(AGENTS.md, 없으면 CLAUDE.md) + `paths:` 가 없는 spirit 룰 파일 (경로를 안 가리고 늘 적용).
+# 상시 룰 — Constitution(AGENTS.md, 없으면 CLAUDE.md) + `paths:` 가 없는 spirit 룰 파일 (경로를 안 가리고 늘 적용)
+#   + `.ax/config.yml` 의 `extra_rule_files` 중 있는 파일 (`~` 와 절대 경로는 펼친 절대 경로로, 상대 경로는 프로젝트 루트 기준).
+#   없는 경로는 오류로 멈추지 않고 warnings 에 남겨요. 이유: 다른 사람의 홈에는 그 파일이 없어도 대조는 돌아야 해요.
 # 새 파일 — base 이후 추가됐거나 추적 안 되는 파일. 이웃 관례 대조의 대상이에요.
 #
 # Output (--json):
 #   {"status":"ok","result":{"spec":"…","base":"<sha>|null","review_file":".ax/docs/spec/<s>/review-rules.md",
 #     "header":"verdict: 진행 | 보강 필요","files":[{"path":"a/B.kt","new":true,"rules":[".ax/spirit/rules/naming.md"]}],
-#     "always":["AGENTS.md"],"rule_files":["…합집합…"],"new_files":["a/B.kt"]},…}
+#     "always":["AGENTS.md","/Users/me/.claude/CLAUDE.md"],"extra_rule_files":["/Users/me/.claude/CLAUDE.md"],
+#     "rule_files":["…합집합…"],"new_files":["a/B.kt"]},"warnings":["extra_rule_files: '~/x.md' 파일이 없어요 — 대조에서 빼요"],…}
 #   변경 파일이 0개면 status skipped (exit 2) — 대조할 게 없어요.
 # Exit: 0 ok · 1 error (spec 없음 · --spec 모호 · git 아님인데 --files 도 없음) · 2 skipped (jq 없음 · 변경 0)
 
@@ -133,13 +136,39 @@ if [ -d "$SPIRIT_DIR" ]; then
     done
 fi
 
-RESULT=$(printf '%s' "$ROWS" | jq -Rn --arg spec "$SPEC" --arg base "$BASE" --arg rf "$REVIEW_REL" --arg always "$ALWAYS" '
+# ── 추가 규칙 파일 — config.yml extra_rule_files ───────────────────
+EXTRA=""; WARN=()
+while IFS= read -r ep; do
+    [ -n "$ep" ] || continue
+    case "$ep" in
+        "~")   shown="${HOME:-}" ;;
+        "~/"*) shown="${HOME:+$HOME/${ep:2}}" ;;
+        /*)    shown="$ep" ;;
+        *)     shown="${ep#./}" ;;
+    esac
+    case "$shown" in /*) abs="$shown" ;; *) abs="$PROJECT_ROOT/$shown" ;; esac
+    if [ -n "$shown" ] && [ -f "$abs" ]; then
+        EXTRA="${EXTRA:+$EXTRA
+}$shown"
+    else
+        WARN+=("extra_rule_files: '$ep' 파일이 없어요 — 대조에서 빼요")
+    fi
+done <<EOF
+$(goax_yaml_list "$PROJECT_ROOT/.ax/config.yml" extra_rule_files 2>/dev/null || true)
+EOF
+EXTRA=$(printf '%s\n' "$EXTRA" | awk 'NF && !s[$0]++')
+if [ -n "$EXTRA" ]; then
+    ALWAYS=$(printf '%s\n%s\n' "$ALWAYS" "$EXTRA" | awk 'NF && !s[$0]++')
+fi
+
+RESULT=$(printf '%s' "$ROWS" | jq -Rn --arg spec "$SPEC" --arg base "$BASE" --arg rf "$REVIEW_REL" --arg always "$ALWAYS" --arg extra "$EXTRA" '
     [inputs | select(length > 0) | split("\t") | {path: .[0], new: (.[1] == "true"),
         rules: ((.[2] // "") | split(",") | map(select(length > 0)))}] as $files
     | ($always | split("\n") | map(select(length > 0))) as $al
     | {spec: $spec, base: (if $base == "" then null else $base end), review_file: $rf,
        header: "verdict: 진행 | 보강 필요",
        files: $files, always: $al,
+       extra_rule_files: ($extra | split("\n") | map(select(length > 0))),
        rule_files: (($files | map(.rules[]) + $al) | unique),
        new_files: ($files | map(select(.new) | .path))}')
 
@@ -149,10 +178,12 @@ N_NEW=$(printf '%s' "$RESULT" | jq '.new_files | length')
 NEXT="변경 ${N_FILES}개 · 대조할 룰 파일 ${N_RULES}개 · 새 파일 ${N_NEW}개 — 이 결과를 브리프로 rules-auditor 를 새 컨텍스트로 띄워 ${REVIEW_REL} 첫 줄에 verdict 를 받으세요"
 [ "$FROM_TASKS" = true ] && NEXT="계획 파일 ${N_FILES}개 · 걸리는 룰 파일 ${N_RULES}개 — rule_files 를 evaluator(spec 모드) 브리프의 '룰·선례 대조' 항목에 넣어요"
 if [ "$JSON_MODE" = true ]; then
-    json_output "ok" "$RESULT" "$NEXT"
+    WARN_JSON=$(printf '%s\n' ${WARN[@]+"${WARN[@]}"} | jq -Rsc 'split("\n") | map(select(length > 0))')
+    json_output "ok" "$RESULT" "$NEXT" "$WARN_JSON"
 else
     printf '%s\n' "$RESULT" | jq -r '"base: \(.base // "없음 (워킹 트리만)")",
         (.files[] | "  \(.path)\(if .new then " (새 파일)" else "" end) ← \(if (.rules|length) > 0 then (.rules|join(", ")) else "경로 룰 없음" end)"),
         "상시: \(.always | join(", "))", "리뷰 파일: \(.review_file)"'
+    for w in ${WARN[@]+"${WARN[@]}"}; do goax_warn "$w"; done
 fi
 exit "$EXIT_OK"
