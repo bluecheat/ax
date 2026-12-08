@@ -21,11 +21,18 @@
 # 4·5 는 spec-implement 우회로 코드 commit 했을 때 체크박스 동기화 누락을
 # 즉시 노출. status 에 영향 X (warning 으로 표시).
 #
+# 포함 항목 출처 (경고 — 게이팅 X):
+#   6. `- 포함:` 줄(체크박스, 굵게 허용)마다 `(요청: …)` 이나 `(제안: …)` 가 있는지 봐요.
+#      `포함:` 뒤가 비어 있으면 그 아래 더 들여쓴 목록 줄을 항목으로 봐요.
+#      없는 줄은 result.unsourced_includes 에 "줄번호: 본문" 으로 싣고 warnings 에 한 줄 남겨요. status 는 그대로예요.
+#      이유: 옛 spec 은 출처 없이 써 왔어요. 경고로 두어야 진행 중인 spec 이 갑자기 막히지 않아요.
+#
 # Output (--json):
 #   {"status":"ok"|"error",
 #    "result":{"file":"...", "needs_clarification":N, "placeholders":N,
 #              "placeholder_lines":["12: 담당: <이름>", ...],
 #              "empty_sections":[...],
+#              "unsourced_includes":["33: - [ ] 포함: 캐시 계층", ...],
 #              "tasks_progress":{"total":N,"completed":N,"open":N},
 #              "ac_progress":{"total":N,"completed":N,"open":N}},
 #    "next_step":"...",
@@ -201,6 +208,33 @@ if [ -n "$AC_BODY" ]; then
     AC_TOTAL=$((AC_COMPLETED + AC_OPEN))
 fi
 
+# 6. 포함 항목 출처 (경고 — 게이팅 X)
+# `포함:` 뒤가 비면 그 줄은 묶음 머리예요 — 아래에 더 들여쓴 목록 줄을 항목으로 봐요. 빈 줄은 묶음을 끝내지 않아요.
+UNSOURCED_SHOWN=()
+while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    UNSOURCED_SHOWN+=("$line")
+done <<EOF
+$(awk "$GOAX_AWK_CLIP"'
+    function ind(s) { match(s, /[^ \t]/); return RSTART - 1 }
+    function sourced(s) { return s ~ /\((요청|제안)[ \t]*:/ }
+    function show(n, s) { gsub(/\t/, " ", s); gsub(/^[ \t]+/, "", s); gsub(/[ \t]+$/, "", s); print n ": " clip(s, 120) }
+    BEGIN { head = -1 }
+    {
+        if (head >= 0) {
+            if ($0 ~ /^[ \t]*$/) next
+            if ($0 ~ /^[ \t]*[-*+][ \t]/ && ind($0) > head) { if (!sourced($0)) show(NR, $0); next }
+            head = -1
+        }
+        if ($0 ~ /^[ \t]*[-*+][ \t]+(\[[ xX~]\][ \t]+)?(\*\*)?포함(\*\*)?[ \t]*:/) {
+            rest = $0; sub(/포함(\*\*)?[ \t]*:(\*\*)?/, "", rest); sub(/^[ \t]*[-*+][ \t]+(\[[ xX~]\][ \t]+)?(\*\*)?/, "", rest)
+            if (rest ~ /^[ \t]*$/) { head = ind($0); next }
+            if (!sourced($0)) show(NR, $0)
+        }
+    }' "$TMP_BODY")
+EOF
+UNSOURCED_COUNT=${#UNSOURCED_SHOWN[@]}
+
 # 결과 집계
 ERRORS=()
 [ "$NEEDS_COUNT" -gt 0 ] && ERRORS+=("NEEDS CLARIFICATION 잔존: ${NEEDS_COUNT}건")
@@ -215,12 +249,17 @@ fi
 if [ "$AC_TOTAL" -gt 0 ] && [ "$AC_OPEN" -gt 0 ]; then
     WARNINGS+=("AC 진행률: ${AC_COMPLETED}/${AC_TOTAL} (미체크 ${AC_OPEN}건)")
 fi
+if [ "$UNSOURCED_COUNT" -gt 0 ]; then
+    WARNINGS+=("출처 없는 포함 항목: ${UNSOURCED_COUNT}건 — 줄 끝에 (요청: 사용자 원래 말 인용) 이나 (제안: 사용자 확인 필요) 를 붙여요")
+fi
 
 STATUS="ok"
 NEXT_STEP="spec.md 명료성 통과 — plan/tasks 진행 가능"
 if [ ${#ERRORS[@]} -gt 0 ]; then
     STATUS="error"
     NEXT_STEP="errors 항목 해소 후 재검사"
+elif [ "$UNSOURCED_COUNT" -gt 0 ]; then
+    NEXT_STEP="명료성 통과 — 출처 없는 포함 항목을 사용자에게 보여주고, 사용자가 한 말이면 요청, 아니면 제안으로 적어요"
 elif [ ${#WARNINGS[@]} -gt 0 ]; then
     NEXT_STEP="명료성 통과 — 진행률 미동기화 항목 검토 (spec-implement 우회 여부)"
 fi
@@ -264,8 +303,17 @@ if [ "$JSON_MODE" = true ]; then
     done
     placeholder_json+="]"
 
-    RESULT=$(printf '{"file":"%s","needs_clarification":%s,"placeholders":%s,"placeholder_lines":%s,"empty_sections":%s,"tasks_progress":{"total":%s,"completed":%s,"open":%s},"ac_progress":{"total":%s,"completed":%s,"open":%s}}' \
-                    "$TARGET" "$NEEDS_COUNT" "$PLACEHOLDER_COUNT" "$placeholder_json" "$empty_json" \
+    unsourced_json="["
+    first=true
+    for ul in ${UNSOURCED_SHOWN[@]+"${UNSOURCED_SHOWN[@]}"}; do
+        [ "$first" = true ] || unsourced_json+=","
+        unsourced_json+="\"$(printf '%s' "$ul" | sed 's/\\/\\\\/g; s/"/\\"/g')\""
+        first=false
+    done
+    unsourced_json+="]"
+
+    RESULT=$(printf '{"file":"%s","needs_clarification":%s,"placeholders":%s,"placeholder_lines":%s,"empty_sections":%s,"unsourced_includes":%s,"tasks_progress":{"total":%s,"completed":%s,"open":%s},"ac_progress":{"total":%s,"completed":%s,"open":%s}}' \
+                    "$TARGET" "$NEEDS_COUNT" "$PLACEHOLDER_COUNT" "$placeholder_json" "$empty_json" "$unsourced_json" \
                     "$TASKS_TOTAL" "$TASKS_COMPLETED" "$TASKS_OPEN" \
                     "$AC_TOTAL" "$AC_COMPLETED" "$AC_OPEN")
 
@@ -294,6 +342,9 @@ else
                 goax_warn "$w"
             done
         fi
+        for ul in ${UNSOURCED_SHOWN[@]+"${UNSOURCED_SHOWN[@]}"}; do
+            printf '      %s\n' "$ul" >&2
+        done
     else
         goax_error "✗ $TARGET — 명료성 미통과"
         for e in "${ERRORS[@]}"; do
@@ -307,6 +358,9 @@ else
                 goax_warn "$w"
             done
         fi
+        for ul in ${UNSOURCED_SHOWN[@]+"${UNSOURCED_SHOWN[@]}"}; do
+            printf '      %s\n' "$ul" >&2
+        done
         exit "$EXIT_ERROR"
     fi
 fi

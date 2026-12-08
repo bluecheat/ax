@@ -19,6 +19,7 @@ spec.md 가 single source of truth.
 **Visibility (게이팅 X — 사용자 인지용)**
 - tasks.md 의 `- [ ]` / `- [x]` 비율
 - spec.md §3 (성공 기준) AC 의 `- [ ]` / `- [x]` 비율
+- spec.md 포함 항목의 출처 표기 (없으면 경고)
 
 → spec-implement 우회로 코드 commit 했는데 체크박스 동기화 안 한 케이스를 즉시 노출. "게이트가 거짓말 안 하기" 원칙.
 
@@ -56,6 +57,9 @@ WARNINGS=$(printf '%s\n' "$RESULT"    | jq -r '.warnings // [] | join("; ")')
 스크립트 visibility (status 영향 X — 누락 인지 신호):
 - `tasks_progress`: tasks.md 의 `- [ ]` / `- [x]` 카운트
 - `ac_progress`: spec.md §3 AC 의 `- [ ]` / `- [x]` 카운트
+- `unsourced_includes`: 출처(`(요청: …)`, `(제안: …)`)가 없는 포함 항목 줄. 있으면 이 세션은 그 줄을 사용자에게 보여줘요.
+  사용자가 한 말이면 `(요청: "<원래 말 인용>")` 을, 아니면 `(제안: 사용자 확인 필요)` 를 줄 끝에 붙여요.
+  이유: 요청 밖 항목이 spec 에 섞여도 다른 게이트는 spec 과 맞는지만 봐요.
 
 ## 2.5 합의 리뷰 — 명료성이 통과한 뒤에만
 
@@ -115,6 +119,9 @@ DELTA=$(bash .ax/scripts/bash/spec-review.sh --spec "$SPEC" --delta --json \
 2. 검토 범위가 달라요 — 같은 걸 두 번 지적받지 않게 각 agent 의 "하지 않는 것" 절로 나눠 뒀어요:
    - **architect** — 반대안·트레이드오프·되돌리기 비용·ADR 후보. AC 문구·테스트 목록·grep 전수는 안 봐요
    - **evaluator** — AC 검증 가능성·코드 현실 대조·누락 엣지·배포 전제·tasks 분해. 대안 구조는 안 봐요
+   - **빼도 되는 것** 은 evaluator 만 봐요. 출처가 없는 포함 항목, 기존 데이터나 동작으로 이미 되는 것, 선례 없는 관측 장치를
+     evaluator 가 `## 비차단` 에 적어요. architect 는 이 항목을 지적하지 않아요.
+     이유: 빠진 것만 찾으면 라운드마다 범위가 늘어요. 두 리뷰어가 같이 보면 같은 지적이 두 번 와요.
    - 둘 다 `## 비차단` 절을 따로 둬요 — 거기 적힌 건 verdict 에 안 세요. 이 세션은 비차단은 반영할지
      골라도 되고, 차단만 반드시 반영해요
 3. 집계해요:

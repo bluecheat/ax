@@ -273,6 +273,28 @@ FILLEOF
     csc >/dev/null 2>&1
     [ $? -eq 0 ] && csc | jq -e '.result.placeholders == 0' >/dev/null 2>&1 \
         && pass "check-spec-clarity — 인라인 코드 안의 <…> 는 placeholder 로 안 셈" || fail "check-spec-clarity — 인라인 코드 인용을 placeholder 로 오탐"
+    # 포함 항목 출처 — 없으면 경고만 내고 status 는 그대로예요. 출처 없이 쓴 옛 spec 이 갑자기 막히면 안 돼요.
+    tpl check-spec-clarity.sh --json | jq -e '.result.unsourced_includes == []' >/dev/null 2>&1 \
+        && pass "check-spec-clarity — 출고 spec.md 의 포함 예시 줄엔 출처가 있어요 (unsourced 0)" || fail "check-spec-clarity — 출고 템플릿 포함 줄에 출처 없음"
+    cp "$TPL/filled.base" "$FILLED"
+    CSU=$(csc); CSU_RC=$?
+    [ "$CSU_RC" -eq 0 ] && printf '%s\n' "$CSU" | jq -e '.status == "ok" and (.result.unsourced_includes | length) == 1
+            and (.result.unsourced_includes[0] | test("^[0-9]+: - 포함: 점수 계산"))
+            and any(.warnings[]; test("출처 없는 포함 항목: 1건"))' >/dev/null 2>&1 \
+        && pass "check-spec-clarity — 출처 없는 포함 항목은 경고 + unsourced_includes, exit 0 (옛 spec 안 막음)" \
+        || fail "check-spec-clarity — 출처 없는 포함 항목: rc=$CSU_RC $(printf '%s' "$CSU" | jq -c '[.status, .result.unsourced_includes, .warnings]' 2>/dev/null)"
+    awk '/^- 포함:/ {
+            print "- [ ] 포함: 점수 계산 (요청: \"리뷰 점수 보여줘\")"
+            print "- [x] **포함**: 캐시 무효화 (제안: 사용자 확인 필요)"
+            print "- 포함:"
+            print "  - API 노출 (요청: \"목록에서 보이게\")"
+            print "  - DogStatsD 메트릭 4종"
+            next } { print }' "$TPL/filled.base" > "$FILLED"
+    CSU=$(csc); CSU_RC=$?
+    [ "$CSU_RC" -eq 0 ] && printf '%s\n' "$CSU" | jq -e '(.result.unsourced_includes | length) == 1
+            and (.result.unsourced_includes[0] | test("^[0-9]+: - DogStatsD 메트릭 4종$"))' >/dev/null 2>&1 \
+        && pass "check-spec-clarity — 요청, 제안 표기는 통과, 빈 '포함:' 아래 목록은 줄마다 봐요 (출처 없는 한 줄만)" \
+        || fail "check-spec-clarity — 출처 표기 판정: rc=$CSU_RC $(printf '%s' "$CSU" | jq -c '.result.unsourced_includes' 2>/dev/null)"
     rm -rf "$TPL"
 fi
 

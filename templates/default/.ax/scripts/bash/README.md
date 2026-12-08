@@ -20,7 +20,7 @@
 | `check-manifest-install.sh` | MANIFEST 출고분 ↔ 사용자 프로젝트 파일 단위 비교 (missing + drift) | `doctor` |
 | `check-rule-enforcement.sh` | 룰의 `enforced_by`/`enforced_kind` invariant(I1~I6) 검증 | `doctor` |
 | `check-sensor-liveness.sh` | Sensors 장치 생사 검증 (C1 grep 스캐폴드 · C2 git hook · C3 차단 능력 0 · C4 세션 루트 이탈) | `doctor` |
-| `check-spec-clarity.sh` | spec.md 명료성 게이팅(NEEDS CLARIFICATION/placeholder/빈 섹션) + tasks·AC 진행률 visibility | `spec-validate` |
+| `check-spec-clarity.sh` | spec.md 명료성 게이팅(NEEDS CLARIFICATION/placeholder/빈 섹션) + tasks·AC 진행률 visibility + 출처 없는 포함 항목 경고 | `spec-validate` |
 | `promote-mistake.sh` | mistake → spirit rule 승격 (후보·적용·archive). `--apply --file <mistake>` 는 그 파일만 마킹 | `audit`, `rule` |
 | `rule-lint.sh` | 룰 작성 기준 검사 — rule 모드(룰 블록마다 세션 흔적·비유·`·` 나열·길이·예시 수·ADR 문단·산문 검출 패턴·goax 지시)와 prose 모드(skill·agent 문서). `--changed` 는 git diff 범위만. 판정 없이 줄 번호 지적만, 예외는 `sensors.rule_lint_allow` | `rule`, `doctor`, `post-edit/rule-lint.sh` |
 | `rule-draft.sh` | 새 룰에 필요한 사실 — 대상 파일·다음 SP 번호·제목이 겹치는 기존 룰·mistake 의 경로와 패턴 초안·grep/human 판정. 파일을 쓰지 않음 | `rule` |
@@ -43,7 +43,7 @@
 | `tasks-gate.sh` | spec 완료 게이트 G1~G8 — 미완료 · AC 커버리지 · orphan · 유실 · 레인 원장 · evaluator verdict(`review.md`) · 룰 대조 verdict(`review-rules.md`) · 전체 검증 기록(`verify.json`) | `spec-implement`, `lane`, pre-commit hook |
 | `lanes-hotfiles.sh` | tasks.md 에서 핫 파일(여러 미완료 task 가 쓰는 파일) + `files:` 누락 task 추출 | `lane` |
 | `spec-review.sh` | spec 합의 리뷰 원장 — `--snapshot`(sha 고정·라운드) / `--status`(리뷰어별 `review-spec.{architect,evaluator}.md` 의 verdict·sha 집계 → pass) / `--merge`(합본) / `--override --reason`(상한 도달 뒤 사용자 승인을 지금 sha 에 기록 — `review-override.md`) / `--extend-round --reason`(상한 뒤 라운드 하나를 사용자 결정으로 열기 — `review-extend.md`). 상한을 넘는 `--snapshot` 은 exit 1. 필수 여부는 Size 축만. 리뷰 파일 셋째 줄 `model:` 을 `--status` 가 리뷰어별로 읽어요 | `spec-validate` |
-| `rules-audit-scope.sh` | 룰 대조(G7) 범위 — 변경 파일마다 걸린 spirit·모듈 룰(편집 훅과 같은 매칭 함수) · 상시 룰(Constitution · `paths:` 없는 spirit 룰) · 새 파일. rules-auditor 브리프의 입력. `--from-tasks` 는 구현 전 spec 리뷰용 — 미완료 task 의 `files:` 로 룰을 매칭해 evaluator(spec 모드) 브리프에 넣어요 | `spec-implement`, `spec-validate` |
+| `rules-audit-scope.sh` | 룰 대조(G7) 범위 — 변경 파일마다 걸린 spirit·모듈 룰(편집 훅과 같은 매칭 함수) · 상시 룰(Constitution · `paths:` 없는 spirit 룰, 그리고 `config.yml` 의 `extra_rule_files` 중 있는 파일. 없는 경로는 warnings) · 새 파일. rules-auditor 브리프의 입력. `--from-tasks` 는 구현 전 spec 리뷰용 — 미완료 task 의 `files:` 로 룰을 매칭해 evaluator(spec 모드) 브리프에 넣어요 | `spec-implement`, `spec-validate` |
 | `lanes-dispatch.sh` | 레인 디스패치 원장 — `--assign / --dispatch <레인 \| T010,T011> / --report <레인 \| T010,T011> / --status`. tasks.md 의 `레인:`·`디스패치:`·`보고:` 필드를 쓰고, 파일 소유 충돌이면 dispatch 거부. `--stack-files [--path]` 는 이번 스택에서 바뀐 파일만, `--dispatch` 는 스택 밖 기존 파일을 `outside_stack` 로 | `lane`, `spec-implement` |
 | `mark-task.sh` | tasks.md 체크박스를 켜요 — `--task T013[,T014] [--state x\|~]` · `--next`(펜스 밖에서 `의존:` 이 전부 `[x]`·`[~]` 인 첫 미완료 — 전부 막혔으면 warning + `blocked_tasks`). 줄 **앞** ID 만 매칭(본문 언급 무시), 코드 펜스 건너뜀, `tasks.md.lock`, 쓰기 전후 `[x]` 개수 검증. 여러 ID 는 트랜잭션(하나라도 없으면 무변경) | `spec-implement` |
 | `zero-init.sh` | 0→1 첫날 팩 설치 (룰은 라이브 `spirit/rules/`, 템플릿은 `_templates/zero/`) — 덮어쓰지 않고 SP 토큰 충돌만 경고 | `zero` |
