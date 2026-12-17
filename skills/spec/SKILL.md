@@ -149,6 +149,8 @@ bash .ax/scripts/bash/update-task.sh --phase spec ${WORK_ID:+--task "$WORK_ID"} 
 
 `current-task.json` 의 `plan_doc` 이 있으면 spec.md §0 메타의 `원 계획` 칸에 그 경로를 적어요 (없으면 `없음`).
 외부 계획은 입력이지 SSOT 가 아니에요 — 요구·AC 는 spec.md 로 옮겨 적고, 계획 문서와 다르면 spec 이 우선해요.
+계획 문서나 코디네이터 지시서에서 온 항목이 사용자 요청에 없으면 §1.3 에 `**제안(사용자 확인 필요)**` 로 적어요.
+이유: 지시서를 받은 쪽에게는 지시서가 곧 요청이라, 여기서 표시하지 않으면 뒤 단계 어디서도 요청 밖 항목을 거르지 못해요.
 
 ## 4. ✅ 메시지
 
@@ -157,7 +159,7 @@ bash .ax/scripts/bash/update-task.sh --phase spec ${WORK_ID:+--task "$WORK_ID"} 
 ✅ current-task.json 갱신: phase=spec, spec_id=2026-09-25-a3f1
 
 📍 다음 단계
- 1. spec.md 작성 — 문제 정의 + NEEDS CLARIFICATION 명시 + §7.5 Technical Context
+ 1. spec.md 작성 — 문제 정의 + NEEDS CLARIFICATION 명시 + §1.3 포함 항목마다 출처 + §7.5 Technical Context
  2. "/spec-validate" — 게이팅 통과 (NEEDS / placeholder / 빈 섹션) + L/XL 은 합의 리뷰 (architect·evaluator 병렬, M 은 "--consensus")
  3. "/spec-tasks" → "/spec-implement"
  4. (L3 도메인이라) "/adr 작성" 권장 — 설계 결정 기록

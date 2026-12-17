@@ -13,10 +13,12 @@ spec.md 가 single source of truth.
 
 **게이팅 (fail 시 진행 차단)**
 - NEEDS CLARIFICATION 마커
+- 사용자 확인 전 제안 `**제안(사용자 확인 필요)**` — 사용자가 요청하지 않은 포함 항목
 - placeholder `<...>` 본문
 - 빈 필수 섹션
 
 **Visibility (게이팅 X — 사용자 인지용)**
+- §1.3 포함 항목 중 `출처:` 가 없는 줄 (`unsourced_scope_lines`)
 - tasks.md 의 `- [ ]` / `- [x]` 비율
 - spec.md §3 (성공 기준) AC 의 `- [ ]` / `- [x]` 비율
 
@@ -38,6 +40,8 @@ spec.md 가 single source of truth.
 RESULT=$(bash .ax/scripts/bash/check-spec-clarity.sh --json --spec "$SPEC")
 STATUS=$(printf '%s\n' "$RESULT" | jq -r '.status')
 NEEDS=$(printf '%s\n' "$RESULT" | jq -r '.result.needs_clarification')
+PROPOSALS=$(printf '%s\n' "$RESULT" | jq -r '.result.unconfirmed_proposals')
+UNSOURCED=$(printf '%s\n' "$RESULT" | jq -r '.result.unsourced_scope_lines | join("\n")')
 PLACE=$(printf '%s\n' "$RESULT" | jq -r '.result.placeholders')
 EMPTY=$(printf '%s\n' "$RESULT" | jq -r '.result.empty_sections | join(", ")')
 TASKS_DONE=$(printf '%s\n' "$RESULT" | jq -r '.result.tasks_progress.completed')
@@ -50,10 +54,13 @@ WARNINGS=$(printf '%s\n' "$RESULT"    | jq -r '.warnings // [] | join("; ")')
 
 스크립트 검사 (게이팅 — fail 시 진행 차단):
 - NEEDS CLARIFICATION 마커 잔존
+- 사용자 확인 전 제안 잔존 — 항목마다 사용자에게 받아들일지 물어요. 받아들이면 `출처: 사용자 확인 "<답한 말>"` 로 바꾸고, 거절하면 지워요.
+  이 세션이 대신 받아들이지 않아요. 이유: 제안 표시는 요청 밖 항목이 사용자 눈을 거치는 유일한 자리예요
 - placeholder `<...>` 본문 잔존 (표 셀·URL 화이트리스트)
 - 필수 섹션 (§1.1 한 줄 정의 / §3 성공 기준 / §4 사용자 시나리오) 본문 1 라인 이상
 
 스크립트 visibility (status 영향 X — 누락 인지 신호):
+- `unsourced_scope_lines`: §1.3 포함 항목 중 출처 없는 줄. 이 세션이 쓴 spec 이면 사용자 요청 원문을 찾아 인용하거나, 요청에 없으면 제안 표시로 바꿔요
 - `tasks_progress`: tasks.md 의 `- [ ]` / `- [x]` 카운트
 - `ac_progress`: spec.md §3 AC 의 `- [ ]` / `- [x]` 카운트
 
@@ -114,9 +121,11 @@ DELTA=$(bash .ax/scripts/bash/spec-review.sh --spec "$SPEC" --delta --json \
      리뷰(`tasks-gate.sh` G6)가 맡고, 여기서 돌리면 리뷰 한 번이 구현 한 번만큼 비싸져요.
 2. 검토 범위가 달라요 — 같은 걸 두 번 지적받지 않게 각 agent 의 "하지 않는 것" 절로 나눠 뒀어요:
    - **architect** — 반대안·트레이드오프·되돌리기 비용·ADR 후보. AC 문구·테스트 목록·grep 전수는 안 봐요
-   - **evaluator** — AC 검증 가능성·코드 현실 대조·누락 엣지·배포 전제·tasks 분해. 대안 구조는 안 봐요
+   - **evaluator** — AC 검증 가능성·코드 현실 대조·누락 엣지·배포 전제·tasks 분해·빼도 되는 것. 대안 구조는 안 봐요
    - 둘 다 `## 비차단` 절을 따로 둬요 — 거기 적힌 건 verdict 에 안 세요. 이 세션은 비차단은 반영할지
      골라도 되고, 차단만 반드시 반영해요
+   - evaluator 의 `## 빼도 되는 것` 도 verdict 에 안 세요. 이 세션은 그 목록을 사용자에게 그대로 보여주고, 뺄지는 사용자가 정해요.
+     이유: 요청 밖 항목을 지우는 것도 범위 결정이라 이 세션이 혼자 정하지 않아요
 3. 집계해요:
 
 ```bash
