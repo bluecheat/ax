@@ -104,7 +104,8 @@ done <<< "$MCP_NAMES"
 # ── render · measure: 명령 ──
 command -v agent-browser >/dev/null 2>&1 && add render cli:agent-browser "웹 스크린샷 · 픽셀 diff"
 { [ -x node_modules/.bin/playwright ] || command -v playwright >/dev/null 2>&1; } && add render cli:playwright "웹 스크린샷 · toHaveScreenshot"
-command -v xcrun >/dev/null 2>&1 && xcrun simctl help >/dev/null 2>&1 && add render cli:simctl "iOS 시뮬레이터 캡처 · 딥링크"
+# simctl 은 바이너리 위치만 봐요. `simctl help` 는 CoreSimulator 서비스를 띄워서, 처음 켜는 머신(macOS CI 러너)에선 30초를 넘겨요.
+command -v xcrun >/dev/null 2>&1 && xcrun --find simctl >/dev/null 2>&1 && add render cli:simctl "iOS 시뮬레이터 캡처 · 딥링크"
 command -v adb >/dev/null 2>&1 && add render cli:adb "Android 캡처 · 딥링크"
 if goax_py_ok && python3 -c 'import PIL' >/dev/null 2>&1; then add measure python:pillow "screen-measure.sh (스캔라인 · 전후 diff)"; fi
 command -v impeccable >/dev/null 2>&1 && add measure cli:impeccable "impeccable detect --json"
