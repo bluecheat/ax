@@ -273,6 +273,25 @@ FILLEOF
     csc >/dev/null 2>&1
     [ $? -eq 0 ] && csc | jq -e '.result.placeholders == 0' >/dev/null 2>&1 \
         && pass "check-spec-clarity — 인라인 코드 안의 <…> 는 placeholder 로 안 셈" || fail "check-spec-clarity — 인라인 코드 인용을 placeholder 로 오탐"
+    # §1.3 포함 항목의 출처 — 요청 밖 항목이 지시서를 타고 spec 에 들어가도 어느 단계도 못 거르던 구멍.
+    # 제안 표시는 미해결 마커라 막고, 출처 없는 포함 줄은 예전 spec 을 한꺼번에 막지 않게 경고만 해요.
+    scope_spec() { cp "$TPL/filled.base" "$FILLED"; printf '\n### 1.3 MVP 경계\n%s\n- [ ] 제외: 캐시\n' "$1" >> "$FILLED"; }
+    scope_spec '- [ ] 포함: 점수 계산 — 출처: 사용자 요청 "점수 보여줘"
+- [ ] 포함: 점수 메트릭 — **제안(사용자 확인 필요)**'
+    csc >/dev/null 2>&1
+    [ $? -eq 1 ] && csc | jq -e '.result.unconfirmed_proposals == 1 and .result.unsourced_scope_lines == []' >/dev/null 2>&1 \
+        && pass "check-spec-clarity — 사용자 확인 전 제안이 남으면 exit 1" || fail "check-spec-clarity — 제안 표시를 못 잡음: $(csc | jq -c '.result|{unconfirmed_proposals,unsourced_scope_lines}')"
+    scope_spec '- [ ] 포함: 점수 계산
+- 포함: API 노출 — 출처: 사용자 확인 "응"'
+    csc >/dev/null 2>&1
+    [ $? -eq 0 ] && csc | jq -e '(.result.unsourced_scope_lines|length)==1 and (.result.unsourced_scope_lines[0]|test("^[0-9]+: - \\[ \\] 포함: 점수 계산$")) and (.warnings|any(test("출처")))' >/dev/null 2>&1 \
+        && pass "check-spec-clarity — 출처 없는 포함 줄은 경고만 (exit 0 + unsourced_scope_lines)" || fail "check-spec-clarity — 출처 없는 포함 줄 처리 틀림: $(csc | jq -c '{r:.result.unsourced_scope_lines,w:.warnings}')"
+    scope_spec '- [ ] 포함: 점수 계산 — 출처: 사용자 요청 "점수"
+
+> 요청 밖이면 `**제안(사용자 확인 필요)**` 로 적어요.'
+    csc >/dev/null 2>&1
+    [ $? -eq 0 ] && csc | jq -e '.result.unconfirmed_proposals == 0' >/dev/null 2>&1 \
+        && pass "check-spec-clarity — 인라인 코드 안의 제안 표시(안내문)는 마커로 안 셈" || fail "check-spec-clarity — 안내문의 제안 표시를 마커로 셈"
     rm -rf "$TPL"
 fi
 

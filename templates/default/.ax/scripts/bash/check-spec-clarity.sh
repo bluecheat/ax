@@ -13,6 +13,12 @@
 #      걸린 줄은 result.placeholder_lines 에 "줄번호: 본문" 으로 그대로 보여줘요 — 몇 건인지만 알면 찾으러 다녀요
 #   3. 필수 섹션 본문 1 라인 이상           → fail
 #      (§1.1 한 줄 정의, §3 성공 기준, §4 사용자 시나리오)
+#   4. 사용자 확인 전 제안 `**제안(사용자 확인 필요)**` 잔존 → fail
+#      (사용자가 요청하지 않은 포함 항목 — 받아들이면 `출처: 사용자 확인 "…"`, 거절하면 지워요)
+#
+# 출처 visibility (게이팅 X):
+#   §1.3 의 `포함:` 줄에 `출처:` 도 제안 표시도 없으면 result.unsourced_scope_lines 에 싣고 warning 으로 알려요.
+#   fail 로 하지 않는 건 출처 칸이 생기기 전에 쓴 spec 이 한꺼번에 막히기 때문이에요.
 #
 # 진행률 visibility (게이팅 X — 사용자 인지용):
 #   4. tasks.md 의 - [ ] / - [x] 비율 (있으면)
@@ -23,7 +29,8 @@
 #
 # Output (--json):
 #   {"status":"ok"|"error",
-#    "result":{"file":"...", "needs_clarification":N, "placeholders":N,
+#    "result":{"file":"...", "needs_clarification":N, "unconfirmed_proposals":N,
+#              "unsourced_scope_lines":["14: - [ ] 포함: …", ...], "placeholders":N,
 #              "placeholder_lines":["12: 담당: <이름>", ...],
 #              "empty_sections":[...],
 #              "tasks_progress":{"total":N,"completed":N,"open":N},
@@ -110,6 +117,31 @@ if [ -z "$NEEDS_LINES" ]; then
     NEEDS_COUNT=0
 else
     NEEDS_COUNT=$(printf '%s\n' "$NEEDS_LINES" | wc -l | tr -d ' ')
+fi
+
+# 1b. 사용자 확인 전 제안 — NEEDS 와 같은 규칙으로 마커 형식만 세요
+PROPOSAL_LINES=$(grep -nE '\*\*제안\(사용자 확인 필요\)\*\*' "$TMP_BODY" 2>/dev/null || true)
+if [ -z "$PROPOSAL_LINES" ]; then
+    PROPOSAL_COUNT=0
+else
+    PROPOSAL_COUNT=$(printf '%s\n' "$PROPOSAL_LINES" | wc -l | tr -d ' ')
+fi
+
+# 1c. §1.3 포함 항목의 출처 — `포함:` 줄인데 `출처:` 도 제안 표시도 없으면 모아요 (게이팅 X)
+UNSOURCED_LINES=$(awk "$GOAX_AWK_CLIP"'
+    /^### 1\.3/ { in_sec = 1; next }
+    in_sec && /^(## |### )/ { in_sec = 0 }
+    in_sec && /^[[:space:]]*-[[:space:]]+(\[[ xX]\][[:space:]]+)?포함[[:space:]]*:/ {
+        if ($0 ~ /출처[[:space:]]*:/ || $0 ~ /\*\*제안\(사용자 확인 필요\)\*\*/) next
+        body = $0; gsub(/^[ \t]+/, "", body); gsub(/[ \t]+$/, "", body)
+        print NR ": " clip(body, 120)
+    }
+' "$TMP_BODY")
+UNSOURCED_SHOWN=()
+if [ -n "$UNSOURCED_LINES" ]; then
+    while IFS= read -r line; do
+        [ -n "$line" ] && UNSOURCED_SHOWN+=("$line")
+    done < <(printf '%s\n' "$UNSOURCED_LINES")
 fi
 
 # 2. placeholder `<...>` 검사 — 표 row · URL · 이메일 제외
@@ -204,11 +236,15 @@ fi
 # 결과 집계
 ERRORS=()
 [ "$NEEDS_COUNT" -gt 0 ] && ERRORS+=("NEEDS CLARIFICATION 잔존: ${NEEDS_COUNT}건")
+[ "$PROPOSAL_COUNT" -gt 0 ] && ERRORS+=("사용자 확인 전 제안 잔존: ${PROPOSAL_COUNT}건 — 사용자에게 물어 받아들이면 출처를 적고, 거절하면 지워요")
 [ "$PLACEHOLDER_COUNT" -gt 0 ] && ERRORS+=("placeholder 잔존: ${PLACEHOLDER_COUNT}건")
 [ ${#EMPTY_SECTIONS[@]} -gt 0 ] && ERRORS+=("빈 섹션: ${EMPTY_SECTIONS[*]}")
 
 # warnings — 진행률 visibility (게이팅 영향 X)
 WARNINGS=()
+if [ ${#UNSOURCED_SHOWN[@]} -gt 0 ]; then
+    WARNINGS+=("§1.3 포함 항목 ${#UNSOURCED_SHOWN[@]}건에 출처가 없어요 — 사용자 요청 원문을 인용하거나, 요청 밖이면 제안 표시를 달아요")
+fi
 if [ "$TASKS_TOTAL" -gt 0 ] && [ "$TASKS_OPEN" -gt 0 ]; then
     WARNINGS+=("tasks 진행률: ${TASKS_COMPLETED}/${TASKS_TOTAL} (미체크 ${TASKS_OPEN}건)")
 fi
@@ -264,8 +300,17 @@ if [ "$JSON_MODE" = true ]; then
     done
     placeholder_json+="]"
 
-    RESULT=$(printf '{"file":"%s","needs_clarification":%s,"placeholders":%s,"placeholder_lines":%s,"empty_sections":%s,"tasks_progress":{"total":%s,"completed":%s,"open":%s},"ac_progress":{"total":%s,"completed":%s,"open":%s}}' \
-                    "$TARGET" "$NEEDS_COUNT" "$PLACEHOLDER_COUNT" "$placeholder_json" "$empty_json" \
+    unsourced_json="["
+    first=true
+    for ul in ${UNSOURCED_SHOWN[@]+"${UNSOURCED_SHOWN[@]}"}; do
+        [ "$first" = true ] || unsourced_json+=","
+        unsourced_json+="\"$(printf '%s' "$ul" | sed 's/\\/\\\\/g; s/"/\\"/g')\""
+        first=false
+    done
+    unsourced_json+="]"
+
+    RESULT=$(printf '{"file":"%s","needs_clarification":%s,"unconfirmed_proposals":%s,"unsourced_scope_lines":%s,"placeholders":%s,"placeholder_lines":%s,"empty_sections":%s,"tasks_progress":{"total":%s,"completed":%s,"open":%s},"ac_progress":{"total":%s,"completed":%s,"open":%s}}' \
+                    "$TARGET" "$NEEDS_COUNT" "$PROPOSAL_COUNT" "$unsourced_json" "$PLACEHOLDER_COUNT" "$placeholder_json" "$empty_json" \
                     "$TASKS_TOTAL" "$TASKS_COMPLETED" "$TASKS_OPEN" \
                     "$AC_TOTAL" "$AC_COMPLETED" "$AC_OPEN")
 
@@ -288,7 +333,7 @@ if [ "$JSON_MODE" = true ]; then
     fi
 else
     if [ "$STATUS" = "ok" ]; then
-        goax_log "✓ $TARGET — 명료성 통과 (NEEDS=0, placeholders=0, 빈 섹션 없음)"
+        goax_log "✓ $TARGET — 명료성 통과 (NEEDS=0, 제안=0, placeholders=0, 빈 섹션 없음)"
         if [ ${#WARNINGS[@]} -gt 0 ]; then
             for w in "${WARNINGS[@]}"; do
                 goax_warn "$w"
@@ -302,6 +347,9 @@ else
         for pl in ${PLACEHOLDER_SHOWN[@]+"${PLACEHOLDER_SHOWN[@]}"}; do
             printf '      %s\n' "$pl" >&2
         done
+        if [ "$PROPOSAL_COUNT" -gt 0 ]; then
+            printf '%s\n' "$PROPOSAL_LINES" | sed 's/^/      /' >&2
+        fi
         if [ ${#WARNINGS[@]} -gt 0 ]; then
             for w in "${WARNINGS[@]}"; do
                 goax_warn "$w"

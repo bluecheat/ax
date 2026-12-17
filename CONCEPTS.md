@@ -292,7 +292,8 @@ OMC ralplan 의 구조에 파일 verdict 와 결정적 사전 게이트를 얹�
 - ADR (`.ax/docs/adr/<id>-*.md`) — 설계 결정·트레이드오프·거부된 대안 기록 (full tier 정규).
 
 **SSOT 원칙**: spec.md 가 단일 진실. tasks 가 spec 을 *입력*으로 받음. 설계 결정의 *근거* 는 ADR 이 단독 소유 (plan.md 는 폐기됐어요).
-**게이팅**: NEEDS CLARIFICATION · placeholder `<...>` · 빈 필수 섹션 어느 하나라도 남으면 다음 단계 차단 (`check-spec-clarity.sh`).
+**게이팅**: NEEDS CLARIFICATION · 사용자 확인 전 제안 · placeholder `<...>` · 빈 필수 섹션 어느 하나라도 남으면 다음 단계 차단 (`check-spec-clarity.sh`).
+**범위의 출처**: §1.3 포함 항목마다 `출처:` 로 사용자 요청 원문을 인용해요. 요청에 없는 항목(코디네이터 지시서·리뷰어가 더한 것 포함)은 `**제안(사용자 확인 필요)**` 로 적고, 이 표시는 미해결 마커라 사용자가 받아들이거나 지울 때까지 막혀요. 지시서를 받은 쪽에게는 지시서가 곧 요청이라 뒤 단계의 "spec 과 맞는가" 검사는 요청 밖 항목을 거르지 못해요 — 그래서 출처는 spec 을 쓸 때 남겨요. 사전 부검·운영 영향의 기본값은 "기존과 같음, 새 장치 없음" 이고, evaluator 의 spec 리뷰는 `## 빼도 되는 것` 을 verdict 와 따로 적어 범위가 리뷰 라운드마다 늘기만 하지 않게 해요.
 
 ### 5.5 Tier-aware Spec — Over-engineering 방지
 
